@@ -1,0 +1,106 @@
+# Everything systems/signing-station.system grants, one fact per line.
+# NoWayOS's tools/check-system fails the build if the system description grants anything
+# not listed here, or lists anything it does not grant, and checks the map
+# rights again in the kernel objects the Microkit tool generates (format: see
+# tools/check-system). A change here is a security change: call it out in the
+# pull request.
+
+# The kind of system, and each PD's role (tools/grant-rules.toml): the UI and
+# the broker may hold no device or interrupt; only the entropy PD may hold the
+# random source; only a security PD may hold the key region. No PD has the
+# network role (tools/check-no-network).
+system demo
+role entropy entropy
+role key security
+role virtio_input input
+role display display
+role input_broker broker
+role ui ui
+
+# The entropy PD above the PD it seeds, and the key PD above every PD that
+# could come to call it. Then the driver, so input interrupts are served first; the display above
+# the broker and the UI, so a presented frame is shown at once; the broker
+# above the UI, so input is checked and counted however busy the UI is. Full
+# budgets: each PD runs only when notified, and each run is bounded - the
+# display copies one frame, the broker drains at most two four-slot
+# rings - until the UI's frame budget is measured.
+pd entropy priority=6 budget=1000 period=1000
+pd key priority=5 budget=1000 period=1000
+pd virtio_input priority=4 budget=1000 period=1000
+pd display priority=3 budget=1000 period=1000
+pd input_broker priority=2 budget=1000 period=1000
+pd ui priority=1 budget=1000 period=1000
+
+# Configuration: the screen's size (1920x1080), read-only where it is needed.
+map virtio_input screen r
+map display screen r
+map input_broker screen r
+
+# The random source: QEMU's virtio-rng - its page, its interrupt and the
+# request queue's DMA region - in the entropy PD only.
+device entropy rng rw
+irq entropy rng 56
+map entropy rng_requests rw
+paddr entropy rng_requests
+
+# The seed ring, one way: the entropy PD writes the seeds and reads the key
+# PD's index; the key PD reads the seeds and writes its index. Each notifies
+# the other: a seed waits; a seed was taken.
+map entropy seed_ring rw
+map entropy seed_ring_control r
+map key seed_ring r
+map key seed_ring_control rw
+channel entropy key
+
+# The keys' memory: the key PD's alone (check-system's rule 17). The key PD
+# has no other channel: no PD can ask it for a signature.
+map key keys rw
+
+# The UI: the station's screens. Its rings and the framebuffer; nothing else.
+map ui present_messages rw
+map ui present_control r
+map ui display_messages r
+map ui display_control rw
+map ui framebuffer rw
+map ui input_messages r
+map ui input_control rw
+channel display ui
+channel input_broker ui
+
+# The display: its side of the display contract, and
+# QEMU's ramfb through fw_cfg - its registers, uncached, this PD only; a DMA
+# region for fw_cfg's requests and the scan-out buffer, whose physical
+# addresses it learns.
+map display present_messages r
+map display present_control rw
+map display display_messages rw
+map display display_control r
+map display framebuffer r
+device display fw_cfg rw
+map display requests rw
+paddr display requests
+map display scan_out rw
+paddr display scan_out
+
+# The broker: the UI's input ring (messages written by the broker only), and
+# the driver's two rings, read-only but for its own index.
+map input_broker input_messages rw
+map input_broker input_control r
+map input_broker pointer_messages r
+map input_broker pointer_control rw
+map input_broker keyboard_messages r
+map input_broker keyboard_control rw
+channel input_broker virtio_input notify=virtio_input
+
+# The driver: QEMU's virtio registers and interrupts, and its event buffers.
+device virtio_input virtio_mmio_24_31 rw
+irq virtio_input virtio_mmio_24_31 78
+irq virtio_input virtio_mmio_24_31 79
+map virtio_input tablet_events rw
+paddr virtio_input tablet_events
+map virtio_input keyboard_events rw
+paddr virtio_input keyboard_events
+map virtio_input pointer_messages rw
+map virtio_input pointer_control r
+map virtio_input keyboard_messages rw
+map virtio_input keyboard_control r

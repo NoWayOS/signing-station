@@ -47,7 +47,7 @@ CONTAINER_TARGET_DIR ?= /cache/target/$(notdir $(abspath $(CURDIR)/..))
 
 .DEFAULT_GOAL := help
 .PHONY: help dev preview screens new-screen fmt lint test doc check \
-	nostd deny sbom secrets pins no-network ci ci-local \
+	nostd deny sbom secrets pins same-versions no-network ci ci-local \
 	dev-local preview-local screens-local new-screen-local check-local screen-compiler
 
 help:
@@ -81,6 +81,7 @@ help:
 	@echo "  make nostd               what the device runs builds without the standard library"
 	@echo "  make std-crates-check    the protection domains hold only the standard-library crates NoWayOS lists"
 	@echo "  make pins                NoWayOS and Screen Compiler are the commits the .rev files name"
+	@echo "  make same-versions       every crate shared with NoWayOS is at the version NoWayOS's gate runs"
 	@echo "  make no-network          the station has no network: no network PD, device, stack or driver in it"
 	@echo "  make sbom                a bill of materials for each workspace, in $(SBOM_DIR)/"
 	@echo "  make shell               a shell in the dev container"
@@ -139,6 +140,13 @@ secrets:
 pins:
 	@sh tools/check-pins ..
 
+# The station is built from NoWayOS's versions of the crates they share
+# (tools/check-same-versions): cargo resolves these lock files on its own,
+# and would pick releases NoWayOS's gate has not run. Its own tests first.
+same-versions:
+	@$(PYTHON) tools/test_check_same_versions.py
+	@$(PYTHON) tools/check-same-versions
+
 # The station has no network (tools/check-no-network): no PD with the
 # network role, no device but the ones it lists, no network device in QEMU,
 # and no network stack or driver among the crates it is built from. Its own
@@ -159,10 +167,10 @@ else ifdef IN_CONTAINER
 dev: override CONTAINER_RUN_ARGS += -p 127.0.0.1:$(DEV_PORT):$(DEV_PORT)
 # The secrets scan runs with no network at all.
 secrets: override CONTAINER_RUN_ARGS += --network=none
-fmt lint test doc dev preview screens new-screen check nostd deny sbom secrets pins no-network ci:
+fmt lint test doc dev preview screens new-screen check nostd deny sbom secrets pins same-versions no-network ci:
 	@$(IN_CONTAINER) make --no-print-directory $@ $(_given)
 else
-fmt lint test doc dev preview screens new-screen check nostd deny sbom secrets pins no-network ci:
+fmt lint test doc dev preview screens new-screen check nostd deny sbom secrets pins same-versions no-network ci:
 	@echo "error: NoWayOS is not here yet: run make setup in the folder above" >&2
 	@exit 1
 endif
@@ -215,12 +223,12 @@ check-local:
 	@echo "check: PASS"
 
 # Every check NoWayOS holds its own repositories to, in the order they run
-# there: the pins before anything is built, that the station has no
-# network, then the application's
+# there: the pins and the versions before anything is built, that the
+# station has no network, then the application's
 # workspace, then the protection domains and the system. Defence Agent
 # (github.com/NoWayOS/defence-agent) lists each step and the gate it is.
 # `override`: --locked even when LOCKED is given on the command line.
 ci-local: override LOCKED := --locked
-ci-local: pins secrets no-network lint test doc nostd deny sbom screens-local \
+ci-local: pins same-versions secrets no-network lint test doc nostd deny sbom screens-local \
 	pds-lint pds-deny unsafe-audit qemu-test-all std-crates-check
 	@echo "ci: PASS"

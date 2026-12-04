@@ -11,7 +11,7 @@
 
 .DEFAULT_GOAL := help
 TARGETS := dev preview screens new-screen fmt lint test doc check ci \
-	secrets deny pds-deny pds-lint unsafe-audit nostd std-crates-check pins sbom no-network \
+	secrets deny pds-deny pds-lint unsafe-audit nostd std-crates-check pins sbom same-versions no-network \
 	qemu qemu-test qemu-test-all image pds shell system-clean
 .PHONY: help setup $(TARGETS)
 

@@ -1,0 +1,24 @@
+[package]
+name = "signing-station-records"
+description = "What the station is asked to sign, in plain words: NoWayOS's release records - an update manifest, a deployment record, a trust list - decoded from exactly the bytes a signature covers, as lines for the screen, or refused with the reason (no_std)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+nowayos-bounded.workspace = true
+nowayos-ipc.workspace = true
+# A listed key's ID, and that it is a point on the curve.
+nowayos-signature.workspace = true
+# The records, and their decoders of what a signature covers.
+nowayos-update.workspace = true
+
+[dev-dependencies]
+# Keys for a trust list, made at test time and never stored.
+nowayos-signing.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

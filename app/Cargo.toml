@@ -1,11 +1,12 @@
-# The application's workspace: its screens and logic (signing-station-app, which
-# also goes on the device) and the program that runs it in a browser window
-# while you work (signing-station-dev, host only). Its protection domains are a
+# The application's workspace: its screens and logic (signing-station-app) and
+# what it is asked to sign, in plain words (signing-station-records), which
+# both go on the device, and the program that runs the screens in a browser
+# window while you work (signing-station-dev, host only). Its protection domains are a
 # workspace of their own, pds/, on the toolchain seL4's Rust support needs.
 
 [workspace]
 resolver = "3"
-members = ["signing-station-app", "signing-station-dev"]
+members = ["signing-station-app", "signing-station-dev", "signing-station-records"]
 exclude = ["pds"]
 
 [workspace.package]
@@ -23,9 +24,16 @@ nowayos-bounded = { path = "../nowayos/crates/nowayos-bounded", version = "=0.1.
 nowayos-display = { path = "../nowayos/crates/nowayos-display", version = "=0.1.0" }
 nowayos-input = { path = "../nowayos/crates/nowayos-input", version = "=0.1.0" }
 nowayos-ui = { path = "../nowayos/crates/nowayos-ui", version = "=0.1.0" }
+# The release records the station signs, their frame, and a key's ID.
+nowayos-ipc = { path = "../nowayos/crates/nowayos-ipc", version = "=0.1.0" }
+nowayos-signature = { path = "../nowayos/crates/nowayos-signature", version = "=0.1.0" }
+nowayos-update = { path = "../nowayos/crates/nowayos-update", version = "=0.1.0" }
 # Host only: the renderer and frame for tests and the dev window.
 nowayos-render-eg = { path = "../nowayos/crates/nowayos-render-eg", version = "=0.1.0" }
 nowayos-dev-window = { path = "../nowayos/crates/nowayos-dev-window", version = "=0.1.0" }
+# Tests only: keys made at test time, and property tests (MIT OR Apache-2.0).
+nowayos-signing = { path = "../nowayos/crates/nowayos-signing", version = "=0.1.0" }
+proptest = { version = "1.11.0", default-features = false, features = ["std"] }
 
 signing-station-app = { path = "signing-station-app", version = "=0.1.0" }
 

@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""Checks that the station has no network: `make no-network` (and `make ci`).
+
+    check-no-network [--app DIR]      (DIR: this folder's parent, app/)
+
+Signing Station is offline by construction, not by configuration: there is
+nothing in it that could reach a network. This check fails the build if
+anything is added that could, in any of the four places it would show:
+
+1. A protection domain with the role `network` (systems/*.grants, and a
+   board's own systems/BOARD/*.grants): NoWayOS's role for a network stack
+   or protocol PD.
+2. A device the station does not list (systems/*.grants, `device PD NAME`).
+   A network interface is a device, and a PD can drive only the devices its
+   system grants it by name, so the station names every device it has, with
+   the reason, in DEVICES below. Adding a device means adding it there, in
+   plain sight.
+3. A network device given to QEMU (systems/*.qemu): QEMU's virtio transports
+   share a page, so a network card there would sit in memory a driver PD
+   already holds.
+4. A network stack or a network driver among the crates the station is
+   built from (Cargo.lock, pds/Cargo.lock): an IP stack, a socket layer, a
+   network card's driver PD. Two of NoWayOS's library crates with a network
+   in their names are in every driver PD's tree and are not drivers; they
+   are named in LIBRARY below, each with why it is there and why it reaches
+   nothing. Any other crate named for a network fails, so a new one is
+   looked at before it is let in.
+
+Exit status: 0 no network; 1 something could reach one; 2 usage or input
+error. Python 3.11 or later, standard library only.
+"""
+
+import argparse
+import glob
+import os
+import re
+import sys
+import tomllib
+
+# Every device the station's protection domains may hold, and why. A device
+# is named as NoWayOS's board files name it.
+DEVICES = {
+    "fw_cfg": "QEMU's firmware configuration: how the display PD sets up QEMU's screen",
+    "virtio_mmio_24_31": "QEMU's virtio transports 24 to 31: the keyboard and the pointer",
+    "rng": "QEMU's virtio-rng: the random source the entropy PD seeds the key PD from",
+}
+
+# The role NoWayOS gives a network stack or protocol PD.
+NETWORK_ROLE = "network"
+
+# Crates that are a network stack or a network card's driver: IP stacks,
+# NoWayOS's own stack, socket records and network driver PDs. A name here, or
+# one that starts with a prefix here, fails.
+CRATES = {"smoltcp", "embassy-net", "lwip", "nowayos-ip", "nowayos-socket"}
+CRATE_PREFIXES = ("nowayos-net", "nowayos-gem", "nowayos-virtio-net", "nowayos-tls", "embassy-net-",
+                  "smoltcp-")
+
+# The two exceptions to the prefixes above: library crates of NoWayOS's that
+# every driver PD's tree holds, because NoWayOS's hardware library
+# (nowayos-hw) and its shared-memory library (nowayos-region) are each one
+# crate for every device NoWayOS drives. Neither is a driver or a stack, and
+# neither can reach a network card: a PD touches only the devices its system
+# grants it, and the station grants no network card (DEVICES).
+LIBRARY = {
+    "nowayos-gem": "an Ethernet MAC's register and ring rules, with no hardware: in nowayos-hw's tree",
+    "nowayos-net": "a network queue's layout in shared memory: in nowayos-hw's and nowayos-region's trees",
+}
+
+# QEMU options that add a network, and the device models that are network
+# cards: any model with "net" in its name, and these.
+QEMU_OPTIONS = ("-netdev", "-nic", "-net")
+QEMU_MODELS = {"e1000", "e1000e", "e1000-82545em", "igb", "rtl8139", "pcnet", "ne2k_pci", "ne2k_isa",
+               "vmxnet3", "tulip", "i82559er", "lan9118", "smc91c111", "cadence_gem", "imx.enet"}
+
+EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
+
+
+class InputError(Exception):
+    """A file that cannot be read as what it should be."""
+
+
+def lines_of(path):
+    """A file's lines, comments and blank lines dropped: (number, words)."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except (OSError, UnicodeDecodeError) as err:
+        raise InputError(f"cannot read {path}: {err}") from err
+    for number, line in enumerate(text.splitlines(), start=1):
+        words = line.split("#", 1)[0].split()
+        if words:
+            yield number, words
+
+
+def grants_problems(path):
+    """Rules 1 and 2, in one grants file."""
+    problems = []
+    for number, words in lines_of(path):
+        where = f"{path}:{number}"
+        if words[0] == "role" and len(words) == 3 and words[2] == NETWORK_ROLE:
+            problems.append(f"{where}: protection domain {words[1]!r} has the role {NETWORK_ROLE!r}: "
+                            f"the station has no network stack")
+        if words[0] == "device" and len(words) >= 3 and words[2] not in DEVICES:
+            problems.append(f"{where}: protection domain {words[1]!r} holds the device {words[2]!r}, which "
+                            f"is not one the station lists (tools/check-no-network, DEVICES): a network "
+                            f"interface is a device")
+    return problems
+
+
+def qemu_problems(path):
+    """Rule 3, in one QEMU device file."""
+    problems = []
+    for number, words in lines_of(path):
+        where = f"{path}:{number}"
+        for index, word in enumerate(words):
+            option = word.split("=", 1)[0]
+            if option in QEMU_OPTIONS:
+                problems.append(f"{where}: {word} gives QEMU a network: the station has none")
+            if option == "-device" and index + 1 < len(words):
+                model = words[index + 1].split(",", 1)[0]
+                if "net" in model or model in QEMU_MODELS:
+                    problems.append(f"{where}: -device {model} is a network card: the station has none")
+    return problems
+
+
+def is_network_crate(name):
+    """Whether a crate of this name is a network stack or driver."""
+    return name not in LIBRARY and (name in CRATES or name.startswith(CRATE_PREFIXES))
+
+
+def lock_problems(path):
+    """Rule 4, in one Cargo.lock."""
+    try:
+        with open(path, "rb") as handle:
+            lock = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as err:
+        raise InputError(f"cannot read {path}: {err}") from err
+    names = sorted({package.get("name", "") for package in lock.get("package", [])})
+    if not names:
+        raise InputError(f"{path} names no package: is it a Cargo.lock?")
+    return [f"{path}: the crate {name!r} is a network stack or driver: the station is built from none"
+            for name in names if is_network_crate(name)]
+
+
+def system_files(app, ending):
+    """The station's systems' files of one kind: systems/NAME.ENDING, and a
+    board's own variants, systems/BOARD/NAME.ENDING."""
+    return sorted(glob.glob(os.path.join(app, "systems", "**", f"*.{ending}"), recursive=True))
+
+
+def problems_in(app):
+    """Everything in the station at `app` that could reach a network."""
+    grants = system_files(app, "grants")
+    systems = system_files(app, "system")
+    if not systems:
+        raise InputError(f"{app} has no systems/*.system: is it the station's app folder?")
+    problems = []
+    for system in systems:
+        stem = system[: -len(".system")]
+        if stem + ".grants" not in grants:
+            problems.append(f"{system}: no {os.path.basename(stem)}.grants beside it, so its roles and "
+                            f"devices cannot be checked")
+    for path in grants:
+        problems.extend(grants_problems(path))
+    for path in system_files(app, "qemu"):
+        problems.extend(qemu_problems(path))
+    for lock in ("Cargo.lock", os.path.join("pds", "Cargo.lock")):
+        problems.extend(lock_problems(os.path.join(app, lock)))
+    return problems, len(systems)
+
+
+def main(argv=None):
+    here = os.path.dirname(os.path.abspath(__file__))
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--app", default=os.path.dirname(here), help="the station's app folder")
+    args = parser.parse_args(argv)
+    try:
+        problems, systems = problems_in(os.path.relpath(args.app))
+    except InputError as err:
+        print(f"no-network: {err}", file=sys.stderr)
+        return EXIT_ERROR
+    if problems:
+        print("no-network: FAIL - the station must have no network:", file=sys.stderr)
+        for problem in problems:
+            print(f"    {problem}", file=sys.stderr)
+        return EXIT_FAIL
+    print(f"no-network: PASS - {systems} system(s): no network PD, no device but the station's "
+          f"{len(DEVICES)}, no network device in QEMU, no network stack or driver crate")
+    return EXIT_PASS
+
+
+if __name__ == "__main__":
+    sys.exit(main())

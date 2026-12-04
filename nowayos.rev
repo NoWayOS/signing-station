@@ -1,0 +1,3 @@
+# The NoWayOS commit this application is built on. `make setup` fetches it;
+# to move to a newer NoWayOS, change this line, run make setup, then make check.
+54a87f8ec6c236996a0c08d97ef34a7fdf895d49

@@ -1,0 +1,21 @@
+[package]
+name = "signing-station-key"
+description = "NoWayOS's key PD, with the station's keys and who may use them: it makes the keys, keeps them in memory no other PD maps, and signs only bytes it hashes itself"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "signing-station-key"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+nowayos-key.workspace = true
+sel4-microkit.workspace = true
+
+[lints]
+workspace = true

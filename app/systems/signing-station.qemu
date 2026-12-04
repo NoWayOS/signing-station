@@ -1,0 +1,12 @@
+# QEMU devices the station's PDs drive (NoWayOS's tools/make/system.mk): the
+# virtio transports on the modern interface (virtio 1.x); a keyboard and a
+# tablet, which QEMU places on transports 31 and 30; the ramfb display; and
+# virtio-rng fed from the host's /dev/urandom, on transport 8 - the first of
+# the page NoWayOS's board file names rng, which only the entropy PD holds.
+# No network device: tools/check-no-network fails the build if one is added.
+-global virtio-mmio.force-legacy=false
+-device virtio-keyboard-device
+-device virtio-tablet-device
+-device ramfb
+-object rng-random,id=rng0,filename=/dev/urandom
+-device virtio-rng-device,rng=rng0,bus=virtio-mmio-bus.8

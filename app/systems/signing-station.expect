@@ -1,0 +1,30 @@
+# Lines `make qemu-test` must see on the serial console, in this order, as
+# whole lines (NoWayOS's tools/qemu-test). The entropy PD passes its start-up
+# tests and fills the key PD's seed ring; the key PD makes the station's key
+# and keeps it in its key region; the UI learns the screen and shows the
+# station's screen, which `make qemu-test` then compares, pixel for pixel,
+# with signing-station.screen.png.
+NOWAYOS: entropy: starting
+NOWAYOS: entropy: start-up tests passed over the first 1024 bytes, which were discarded
+NOWAYOS: key: starting
+NOWAYOS: key: 1 key(s) made from its own generator, since forgotten, and kept in its key region
+SIGNING-STATION: ui: starting
+SIGNING-STATION: ui: the display is 1920x1080 at scale 2
+SIGNING-STATION: ui: showing station
+
+# Output that fails the test at once if it appears anywhere: a fault reported
+# by the Microkit monitor, a kernel error, a panic, a PD giving up, a record
+# refused or rejected, input dropped anywhere, a failed health test or a key
+# PD with no seed - and any request to the key PD, which has no client.
+!MON|ERROR
+!seL4(CPU
+!panicked
+!gave up
+!refused
+!rejected
+!dropped so far
+!over its rate
+!the UI's ring is full
+!health test failed
+!no seed on its ring
+!key: channel

@@ -66,12 +66,12 @@ installed on your machine.
 git clone https://github.com/NoWayOS/signing-station.git
 cd signing-station
 make setup        # once: fetches NoWayOS and Screen Compiler, builds the dev container
-make qemu VNC=1   # the station on seL4 in QEMU; its screen at vnc://localhost:5900
+make qemu-test    # boots the station on seL4 in QEMU and checks what it prints and shows
+make              # everything else, such as watching its screen while it runs
 ```
 
-`make qemu-test` boots it headless and checks what it prints and what it
-shows; `make ci` runs every check, `make no-network` among them: it fails the
-build if a network driver, device or stack is ever added.
+`make ci` runs every check, `make no-network` among them: it fails the build
+if a network driver, device or stack is ever added.
 
 ## Who it is for
 

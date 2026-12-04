@@ -1,0 +1,24 @@
+[package]
+name = "signing-station-ui"
+description = "The UI protection domain: the application (signing-station-app) run through NoWayOS's UI loop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "signing-station-ui"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+signing-station-app.workspace = true
+nowayos-display.workspace = true
+nowayos-render-eg.workspace = true
+nowayos-ui-loop.workspace = true
+sel4-microkit.workspace = true
+
+[lints]
+workspace = true

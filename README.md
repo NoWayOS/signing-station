@@ -17,8 +17,9 @@ the keys, draws what it is asked to sign on its own screen, field by field and
 in plain words, and signs only when a person confirms it there, at the
 station. It has no network: its image contains no network driver.
 
-Signing Station is at the design stage. This repository is where it is being
-built, and nothing here runs yet.
+Signing Station is being built here, in the open. Today its first system
+boots on seL4 in QEMU: its screen, its key held in a compartment of its own,
+and no network. It does not sign anything yet.
 
 ## The design
 
@@ -56,6 +57,22 @@ built, and nothing here runs yet.
 Signatures are ECDSA over P-256 with SHA-256, the scheme NoWayOS devices
 already check before they install an update.
 
+## Try it
+
+You need git, GNU Make and [Podman](https://podman.io); nothing else is
+installed on your machine.
+
+```sh
+git clone https://github.com/NoWayOS/signing-station.git
+cd signing-station
+make setup        # once: fetches NoWayOS and Screen Compiler, builds the dev container
+make qemu-test    # boots the station on seL4 in QEMU and checks what it prints and shows
+make              # everything else, such as watching its screen while it runs
+```
+
+`make ci` runs every check, `make no-network` among them: it fails the build
+if a network driver, device or stack is ever added.
+
 ## Who it is for
 
 - **Anyone shipping a product on NoWayOS** who needs to sign their releases
@@ -88,7 +105,7 @@ in and out, and storage that can only be appended to.
 ## First steps
 
 1. A first system in QEMU with no network driver in it, and a build that fails
-   if one is ever added.
+   if one is ever added. **Done.**
 2. Show and confirm: release records drawn field by field, and signed only on
    confirmation.
 3. Keys sealed at rest, and the record of every signature.
@@ -101,7 +118,7 @@ Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
 [MIT licence](LICENSE-MIT), at your option. Contributions are licensed the
 same way.
 
-Security problems: see NoWayOS's
-[SECURITY.md](https://github.com/NoWayOS/nowayos/blob/main/SECURITY.md).
+Security problems: please report them privately, as [SECURITY.md](SECURITY.md)
+says. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 NoWayOS is sponsored by Adappt.ai.

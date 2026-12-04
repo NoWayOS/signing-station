@@ -1,0 +1,21 @@
+[package]
+name = "signing-station-entropy"
+description = "In QEMU: NoWayOS's entropy PD, which alone holds the random source and seeds the key PD"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "signing-station-entropy"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+nowayos-entropy-source.workspace = true
+sel4-microkit.workspace = true
+
+[lints]
+workspace = true
